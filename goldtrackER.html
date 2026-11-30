@@ -570,6 +570,20 @@
       const months = ['Set 24', 'Nov 24', 'Gen 25', 'Mar 25', 'Mag 25', 'Lug 25', 'Set 25', 'Nov 25', 'Gen 26', 'Mar 26', 'Mag 26', 'Lug 26', 'Ago 26'];
       const monthlyPrices = [80.80, 83.20, 85.50, 89.10, 92.40, 95.00, 97.22, 102.50, 110.00, 151.13, 138.50, 126.00, 122.50];
 
+      // Aggiunge i mesi successivi ad Ago 26 fino al mese corrente (valore null = nessun dato registrato).
+      // L'ultimo punto (mese corrente) viene aggiornato col prezzo live; i mesi con storico reale
+      // (gold-history.json) mostrano la media registrata.
+      const MESI_IT = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+      (function () {
+        const now = new Date();
+        let y = 2026, m = 8; // Set 2026 (indice 8)
+        while (y < now.getFullYear() || (y === now.getFullYear() && m <= now.getMonth())) {
+          months.push(MESI_IT[m] + ' ' + String(y).slice(2));
+          monthlyPrices.push(null);
+          m++; if (m > 11) { m = 0; y++; }
+        }
+      })();
+
       monthlyChart = new Chart(ctxMonthly, {
         type: 'line',
         data: {
@@ -583,6 +597,7 @@
               backgroundColor: gradMonthly,
               fill: true,
               tension: 0.3,
+              spanGaps: true,
               pointRadius: 4,
               pointHoverRadius: 7,
               pointBackgroundColor: '#fbbf24',
@@ -625,7 +640,7 @@
             datalabels: {
               align: 'top', offset: 4, color: '#94a3b8', font: { size: 9, weight: '600' },
               display: function(ctx) { return ctx.datasetIndex === 0; },
-              formatter: function(v) { return v.toFixed(1) + '€'; }
+              formatter: function(v) { return v === null ? '' : v.toFixed(1) + '€'; }
             }
           },
           scales: {
@@ -871,6 +886,23 @@
         const first = hd.slice(1).find(x => x !== null);
         hourlyChart.data.datasets[1].data = Array(24).fill(first === undefined ? null : first);
         hourlyChart.update();
+      }
+
+      // 1b) Grafico mensile: media registrata per i mesi passati (da Set 26 in poi) che hanno dati
+      if (monthlyChart) {
+        const md = monthlyChart.data.datasets[0].data, ml = monthlyChart.data.labels;
+        const MESI = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+        const acc = {};
+        history.forEach(e => {
+          const d = new Date(e.t);
+          const lab = MESI[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2);
+          (acc[lab] = acc[lab] || []).push(e.eur_g);
+        });
+        ml.forEach((lab, i) => {
+          if (i < 13 || i === ml.length - 1 || !acc[lab]) return; // salta storico fisso e mese corrente (live)
+          md[i] = Number((acc[lab].reduce((a, b) => a + b, 0) / acc[lab].length).toFixed(2));
+        });
+        monthlyChart.update();
       }
 
       // 2) Grafico 30 giorni: usa l'ultimo valore di ogni giorno passato (dati reali) quando ce ne sono almeno 2
