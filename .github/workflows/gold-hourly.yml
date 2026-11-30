@@ -28,6 +28,8 @@ jobs:
           node-version: 20
 
       - name: Registra il prezzo
+        env:
+          GOLDAPI_KEY: ${{ secrets.GOLDAPI_KEY }}
         run: |
           cat > "$RUNNER_TEMP/log-gold.mjs" <<'EOF'
           import fs from 'node:fs';
@@ -36,23 +38,9 @@ jobs:
           const GRAMS_PER_OZ = 31.1034768;
           const KEEP_DAYS = 45;
 
-          async function getJson(url) {
-            const res = await fetch(url, { headers: { 'user-agent': 'goldtrackER-logger' } });
-            if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
-            return res.json();
-          }
-
-          const gold = await getJson('https://api.gold-api.com/price/XAU');       // USD per oncia troy
-          const fx = await getJson('https://api.frankfurter.dev/v2/rate/usd/eur'); // tasso USD -> EUR
-
-          const usdOz = Number(gold.price);
-          const rate = Number(fx.rate);
-          if (!(usdOz > 0) || !(rate > 0)) throw new Error('Dati non validi: ' + JSON.stringify({ gold, fx }));
-
-          const eurG = (usdOz / GRAMS_PER_OZ) * rate;
-
+          // 1) Controlli PRIMA di ogni chiamata (così non si consumano richieste inutili)
           // Solo alle 9, 11, 13, 15, 17 ora italiana (salvo avvio manuale)
-          const romeHour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Rome' }).format(new Date()));
+          const romeHour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Rome' }).format(new Date())) % 24;
           if (process.env.GITHUB_EVENT_NAME === 'schedule' && ![9, 11, 13, 15, 17].includes(romeHour)) {
             console.log('Fuori orario di rilevazione (ora italiana ' + romeHour + '): salto.');
             process.exit(0);
@@ -68,18 +56,39 @@ jobs:
             process.exit(0);
           }
 
-          history.push({
-            t: new Date().toISOString(),
-            eur_g: Number(eurG.toFixed(3)),
-            usd_oz: Number(usdOz.toFixed(2)),
-            fx: Number(rate.toFixed(5))
-          });
+          // 2) Prezzo: GoldAPI.io in EUR (se c'è la chiave nei Secrets), altrimenti gold-api.com + cambio
+          async function getJson(url, headers = {}) {
+            const res = await fetch(url, { headers: { 'user-agent': 'goldtrackER-logger', ...headers } });
+            if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
+            return res.json();
+          }
+
+          let entry = null;
+          const key = process.env.GOLDAPI_KEY;
+          if (key) {
+            try {
+              const g = await getJson('https://www.goldapi.io/api/price/XAU/EUR', { 'x-access-token': key });
+              const eurOz = Number(g.price); // EUR per oncia troy
+              if (!(eurOz > 0)) throw new Error('price non valido: ' + JSON.stringify(g).slice(0, 200));
+              entry = { t: new Date().toISOString(), eur_g: Number((eurOz / GRAMS_PER_OZ).toFixed(3)), eur_oz: Number(eurOz.toFixed(2)), src: 'goldapi' };
+            } catch (e) {
+              console.log('GoldAPI non disponibile (' + e.message + '): uso gold-api.com');
+            }
+          }
+          if (!entry) {
+            const gold = await getJson('https://api.gold-api.com/price/XAU');       // USD per oncia troy
+            const fx = await getJson('https://api.frankfurter.dev/v2/rate/usd/eur'); // tasso USD -> EUR
+            const usdOz = Number(gold.price), rate = Number(fx.rate);
+            if (!(usdOz > 0) || !(rate > 0)) throw new Error('Dati non validi: ' + JSON.stringify({ gold, fx }));
+            entry = { t: new Date().toISOString(), eur_g: Number(((usdOz / GRAMS_PER_OZ) * rate).toFixed(3)), usd_oz: Number(usdOz.toFixed(2)), fx: Number(rate.toFixed(5)), src: 'gold-api' };
+          }
+          history.push(entry);
 
           const cutoff = Date.now() - KEEP_DAYS * 24 * 3600 * 1000;
           history = history.filter(e => Date.parse(e.t) >= cutoff);
 
           fs.writeFileSync(FILE, JSON.stringify(history) + '\n');
-          console.log('Registrato: ' + eurG.toFixed(3) + ' EUR/g (' + history.length + ' rilevazioni in archivio)');
+          console.log('Registrato: ' + entry.eur_g + ' EUR/g [' + entry.src + '] (' + history.length + ' rilevazioni in archivio)');
           EOF
           node "$RUNNER_TEMP/log-gold.mjs"
 
