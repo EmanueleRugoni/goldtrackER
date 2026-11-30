@@ -4,11 +4,10 @@ name: Gold hourly price
 # La dashboard goldtrackER.html legge quel file per il grafico orario e per i 30 giorni.
 on:
   schedule:
-    # GitHub salta spesso le esecuzioni programmate nei repo poco attivi: tre tentativi
-    # per ora; lo script salva solo se l'ultima rilevazione ha più di 40 minuti.
-    - cron: '7 * * * *'
-    - cron: '27 * * * *'
-    - cron: '47 * * * *'
+    # Registra alle 9, 11, 13, 15, 17 (ora italiana), da lunedì a venerdì.
+    # Il cron è in UTC: gira a :07 e :37 (secondo tentativo se GitHub salta il primo) nelle ore
+    # 7-16 UTC, e lo script decide se è l'ora giusta in Europe/Rome (ora solare e legale automatiche).
+    - cron: '7,37 7-16 * * 1-5'
   workflow_dispatch:         # permette di lanciarlo a mano da Actions > Run workflow
 
 permissions:
@@ -52,13 +51,20 @@ jobs:
 
           const eurG = (usdOz / GRAMS_PER_OZ) * rate;
 
+          // Solo alle 9, 11, 13, 15, 17 ora italiana (salvo avvio manuale)
+          const romeHour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Rome' }).format(new Date()));
+          if (process.env.GITHUB_EVENT_NAME === 'schedule' && ![9, 11, 13, 15, 17].includes(romeHour)) {
+            console.log('Fuori orario di rilevazione (ora italiana ' + romeHour + '): salto.');
+            process.exit(0);
+          }
+
           let history = [];
           try { history = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { /* primo avvio */ }
           if (!Array.isArray(history)) history = [];
 
           const last = history.length ? Date.parse(history[history.length - 1].t) : 0;
-          if (Date.now() - last < 40 * 60 * 1000) {
-            console.log('Rilevazione recente (< 40 min): salto.');
+          if (Date.now() - last < 90 * 60 * 1000) {
+            console.log('Rilevazione recente (< 90 min): salto.');
             process.exit(0);
           }
 
