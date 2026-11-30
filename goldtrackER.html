@@ -813,7 +813,11 @@
       setInterval(fetchGoldPrice, 60000);
 
       // Storico reale registrato dalla GitHub Action (gold-history.json, 1 rilevazione/ora)
-      loadGoldHistory().then(h => { applyHistoryToCharts(h); applySeedHourly(); });
+      const refreshHistory = () => loadGoldHistory().then(h => { applyHistoryToCharts(h); applySeedHourly(); });
+      refreshHistory();
+      // Rilegge lo storico ogni 5 minuti e quando si torna sulla scheda
+      setInterval(refreshHistory, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshHistory(); fetchGoldPrice(); } });
     }
 
     // --- Valori orari di partenza (Orissimo, serie del grafico "Oggi" in €/g, letta il 23/11/2026 alle 12:32; valore più vicino a hh:05) ---
