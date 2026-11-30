@@ -4,7 +4,11 @@ name: Gold hourly price
 # La dashboard goldtrackER.html legge quel file per il grafico orario e per i 30 giorni.
 on:
   schedule:
-    - cron: '5 * * * *'     # ogni ora, al minuto 5 (GitHub può ritardare di qualche minuto)
+    # GitHub salta spesso le esecuzioni programmate nei repo poco attivi: tre tentativi
+    # per ora; lo script salva solo se l'ultima rilevazione ha più di 40 minuti.
+    - cron: '7 * * * *'
+    - cron: '27 * * * *'
+    - cron: '47 * * * *'
   workflow_dispatch:         # permette di lanciarlo a mano da Actions > Run workflow
 
 permissions:
@@ -51,6 +55,12 @@ jobs:
           let history = [];
           try { history = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { /* primo avvio */ }
           if (!Array.isArray(history)) history = [];
+
+          const last = history.length ? Date.parse(history[history.length - 1].t) : 0;
+          if (Date.now() - last < 40 * 60 * 1000) {
+            console.log('Rilevazione recente (< 40 min): salto.');
+            process.exit(0);
+          }
 
           history.push({
             t: new Date().toISOString(),
