@@ -426,7 +426,7 @@
     <div class="card">
       <div class="card-title">Quadro Fiscale & Condizioni</div>
       <ul style="font-size: 0.85rem; color: var(--text-muted); margin-left: 18px; margin-top: 10px;">
-        <li><strong>Imposta Plusvalenza:</strong> 26% (Quadro RT) calcolato sulla differenza tra il valore di vendita e il totale bonificato (43.550,00 €).</li>
+        <li><strong>Imposta Plusvalenza:</strong> 26% (Quadro RT) sulla differenza tra il prezzo di vendita (al netto dello spread) e il costo di acquisto, inclusi i costi accessori documentati (totale bonificato 43.550,00 €). L'imposta si applica solo se c'è un guadagno effettivo: in caso di perdita non è dovuta.</li>
         <li><strong>Custodia e Assicurazione:</strong> Gratuita fino al <strong>03/09/2029</strong> (primi 5 anni). Successivamente 2% annuo sul controvalore aureo.</li>
         <li><strong>Quotazione di riferimento web:</strong> <a class="external-link" href="https://www.orissimo.it/prezzo-oro/oggi/grammi/EUR/#show-chart" target="_blank">Orissimo.it - Grafico Prezzo Oro Live</a></li>
       </ul>
@@ -464,7 +464,10 @@
     }
 
     const TOTAL_GRAMS = 397.20;
-    const INVESTED_NET = 43550.00;
+    const INVESTED_NET = 43550.00;      // totale bonificato: prezzo di acquisto + costi accessori già inclusi (es. DCI)
+    const EXTRA_COSTI_DOCUMENTATI = 0;  // altri costi accessori documentati NON compresi nei bonifici (€): aggiungili qui
+    const COSTO_FISCALE = INVESTED_NET + EXTRA_COSTI_DOCUMENTATI; // costo fiscale di acquisto
+    const ALIQUOTA_PLUSVALENZA = 0.26;
     const REBUY_SPREAD = 0.025;
     const AVG_PURCHASE_PRICE = 100.80;
 
@@ -997,10 +1000,12 @@
 
       const rebuyPricePerGram = spotPricePerGram * (1 - REBUY_SPREAD);
       const currentGrossValue = TOTAL_GRAMS * rebuyPricePerGram;
-      const grossProfit = currentGrossValue - INVESTED_NET;
-      let tax26 = grossProfit > 0 ? grossProfit * 0.26 : 0;
+      // Plusvalenza = prezzo di vendita (al netto dello spread) - (prezzo di acquisto + costi accessori documentati).
+      // L'imposta si applica solo se c'è un guadagno effettivo; in caso di perdita l'imposta è 0.
+      const grossProfit = currentGrossValue - COSTO_FISCALE;
+      const tax26 = grossProfit > 0 ? grossProfit * ALIQUOTA_PLUSVALENZA : 0;
       const netProfit = grossProfit - tax26;
-      const roiPercent = (netProfit / INVESTED_NET) * 100;
+      const roiPercent = (netProfit / COSTO_FISCALE) * 100;
 
       const rawGoldGainPerc = ((spotPricePerGram - AVG_PURCHASE_PRICE) / AVG_PURCHASE_PRICE) * 100;
 
@@ -1013,7 +1018,10 @@
       netProfitEl.innerText = (netProfit >= 0 ? '+' : '') + netProfit.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
       netProfitEl.className = netProfit >= 0 ? 'card-value text-green' : 'card-value text-red';
       
-      document.getElementById('net-roi').innerText = 'Resa netta: ' + (roiPercent >= 0 ? '+' : '') + roiPercent.toFixed(2) + '% (Tasse 26%: ' + tax26.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €)';
+      const fmtEur = n => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById('net-roi').innerText = grossProfit > 0
+        ? 'Plusvalenza ' + fmtEur(grossProfit) + ' € − imposta 26% ' + fmtEur(tax26) + ' € · Resa netta: +' + roiPercent.toFixed(2) + '%'
+        : 'Nessuna plusvalenza (' + fmtEur(grossProfit) + ' €): imposta 0 € · Resa: ' + roiPercent.toFixed(2) + '%';
       
       const badgeEl = document.getElementById('gold-percentage-gain');
       badgeEl.innerText = (rawGoldGainPerc >= 0 ? '+' : '') + rawGoldGainPerc.toFixed(1) + '%';
