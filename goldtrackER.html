@@ -469,7 +469,9 @@
     const COSTO_FISCALE = INVESTED_NET + EXTRA_COSTI_DOCUMENTATI; // costo fiscale di acquisto
     const ALIQUOTA_PLUSVALENZA = 0.26;
     const REBUY_SPREAD = 0.025;
-    const AVG_PURCHASE_PRICE = 100.80;
+    // Prezzo medio di acquisto effettivo = costo fiscale (bonifici + costi accessori) / grammi (≈ 109,64 €/g).
+    // Solo oro: 100,80 €/g.
+    const AVG_PURCHASE_PRICE = COSTO_FISCALE / TOTAL_GRAMS;
 
     let monthlyChart, dailyChart, hourlyChart;
 
@@ -608,7 +610,7 @@
               pointBorderWidth: 2
             },
             {
-              label: 'Prezzo Medio Acquisto (100.80 €/g)',
+              label: 'Prezzo Medio Acquisto (' + AVG_PURCHASE_PRICE.toFixed(2) + ' €/g)',
               data: Array(months.length).fill(AVG_PURCHASE_PRICE),
               borderColor: 'rgba(245, 158, 11, 0.5)',
               borderWidth: 2,
@@ -694,7 +696,7 @@
               pointBorderWidth: 1.5
             },
             {
-              label: 'Prezzo Medio Acquisto (100.80 €/g)',
+              label: 'Prezzo Medio Acquisto (' + AVG_PURCHASE_PRICE.toFixed(2) + ' €/g)',
               data: Array(days.length).fill(AVG_PURCHASE_PRICE),
               borderColor: 'rgba(245, 158, 11, 0.5)',
               borderWidth: 2,
